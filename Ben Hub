@@ -1,1 +1,1843 @@
-.
+
+-- [[ سكربت واجهة رمانة v1.1 - مزود بدرع الحماية المتطور ضد الطرد (Anti-Kick & Anti-BAC) ]] --
+-- متوافق 100% مع مشغل دلتا (Delta) على الجوال ومع Roblox Studio
+
+-- ==========================================
+-- 0. درع الحماية المتطور (يعمل تلقائياً قبل تحميل الواجهة لمنع كشف السكربتات والطرد)
+-- ==========================================
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local VirtualUser = game:GetService("VirtualUser")
+local CoreGui = game:GetService("CoreGui")
+local ScriptContext = game:GetService("ScriptContext")
+local LogService = game:GetService("LogService")
+
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local ShieldActive = true
+local BlockedKicksCount = 0
+
+local function InitAntiCheatShield()
+    if _G._RummanaShieldLoaded then return end
+    _G._RummanaShieldLoaded = true
+
+    -- 1. تعطيل مراقبات CoreGui و الأخطاء التي تكشف السكربتات (مثل BAC-3519)
+    if getconnections then
+        pcall(function()
+            local signalsToClean = {
+                CoreGui.ChildAdded,
+                CoreGui.DescendantAdded,
+                ScriptContext.Error,
+                LogService.MessageOut
+            }
+            for _, sig in ipairs(signalsToClean) do
+                for _, conn in ipairs(getconnections(sig)) do
+                    pcall(function()
+                        if conn.Function and not isexecutorclosure(conn.Function) then
+                            conn:Disable()
+                        end
+                    end)
+                end
+            end
+        end)
+    end
+
+    -- 2. حجب أوامر الطرد المحلية (LocalPlayer:Kick) و ريموتات التبليغ عن الغش
+    if hookmetamethod and getnamecallmethod and checkcaller then
+        local inNamecall = false
+        local BlockedKeywords = {
+            "anticheat", "anti_cheat", "cheat", "exploit", "detected",
+            "banplayer", "kickplayer", "security", "bac", "flag", "reportcheat"
+        }
+
+        pcall(function()
+            local oldNamecall
+            oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+                if not inNamecall and ShieldActive and not checkcaller() then
+                    local method = getnamecallmethod()
+
+                    -- منع أي سكربت داخل الماب من طردك محلياً
+                    if self == LocalPlayer and (method == "Kick" or method == "kick") then
+                        BlockedKicksCount = BlockedKicksCount + 1
+                        return nil
+                    end
+
+                    -- منع إرسال بلاغات الغش من الكلاينت إلى السيرفر
+                    if method == "FireServer" or method == "InvokeServer" then
+                        inNamecall = true
+                        local ok, rName = pcall(function() return tostring(self.Name):lower() end)
+                        inNamecall = false
+                        if ok and rName then
+                            for _, kw in ipairs(BlockedKeywords) do
+                                if string.find(rName, kw, 1, true) then
+                                    BlockedKicksCount = BlockedKicksCount + 1
+                                    return nil
+                                end
+                            end
+                        end
+                    end
+                end
+                return oldNamecall(self, ...)
+            end))
+        end)
+
+        -- 3. تمويه السرعة والقفز (Spoof WalkSpeed & JumpPower) حتى لا تكشفك سكربتات السرعة أو فلفل
+        local inIndex = false
+        pcall(function()
+            local oldIndex
+            oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+                if not inIndex and ShieldActive and not checkcaller() and typeof(self) == "Instance" then
+                    if key == "WalkSpeed" or key == "JumpPower" then
+                        inIndex = true
+                        local ok, isHum = pcall(function() return self:IsA("Humanoid") end)
+                        inIndex = false
+                        if ok and isHum then
+                            return (key == "WalkSpeed") and 16 or 50
+                        end
+                    end
+                end
+                return oldIndex(self, key)
+            end))
+        end)
+    end
+end
+
+-- تفعيل الدرع فوراً قبل أي شيء
+InitAntiCheatShield()
+
+-- ==========================================
+-- إعدادات سريعة (عدل حساباتك، التحديثات، المابات والسكربتات من هنا)
+-- ==========================================
+local Config = {
+    Title = "رمانة",
+    Version = "v1.1",
+    TikTokUser = "@rummana.hub",
+    TikTokLink = "https://www.tiktok.com/@rummana.hub",
+    TelegramUser = "@rummana_hub",
+    TelegramLink = "https://t.me/rummana_hub",
+    MusicUrl = "https://www.image2url.com/r2/default/audio/1795973812484-77d27fa2-8a3d-4f57-9e16-ff12f496677f.mp3",
+    Updates = {
+        { tag = "حماية v1.1", text = "إضافة درع الحماية ضد الطرد (Anti-Kick & Anti-BAC) وإخفاء الواجهة." },
+        { tag = "تحديث المابات", text = "جميع سكربتات ماب اسرق البيض واكسر بيض وبلوكس فروت جاهزة." },
+        { tag = "مزايا إضافية", text = "تشغيل الموسيقى بضغطة زر + تحريك الواجهة وتكبيرها وتصغيرها." }
+    },
+
+    -- قائمة المابات (كل ماب له صورته وقائمة سكربتاته الخاصة)
+    Maps = {
+        {
+            id = "egg_steal",
+            name = "ماب اسرق البيض",
+            imageUrl = "https://l.top4top.io/p_3985l8u4x0.jpg",
+            fileName = "map_egg_steal.jpg",
+            accent = Color3.fromRGB(255, 55, 75),
+            scripts = {
+                {
+                    title = "فلفل (Chilli Hub)",
+                    sub = "سكربت فلفل الشامل لماب اسرق البيض",
+                    run = function(notify)
+                        InitAntiCheatShield()
+                        notify("ماب اسرق البيض", "تم تفعيل درع الحماية • جاري تشغيل فلفل...")
+                        task.spawn(function()
+                            local ok = pcall(function()
+                                loadstring(game:HttpGet("https://raw.githubusercontent.com/tienkhanh1/spicy/main/Chilli.lua"))()
+                            end)
+                            if not ok then
+                                notify("خطأ في التشغيل", "تعذر تحميل سكربت فلفل، تأكد من الاتصال")
+                            end
+                        end)
+                    end
+                },
+                {
+                    title = "فيغي (Figgy Hub)",
+                    sub = "سكربت فيغي السريع لسرقة وتجميع البيض",
+                    run = function(notify)
+                        InitAntiCheatShield()
+                        notify("ماب اسرق البيض", "تم تفعيل درع الحماية • جاري تشغيل فيغي...")
+                        task.spawn(function()
+                            local ok = pcall(function()
+                                loadstring(game:HttpGet("https://raw.githubusercontent.com/Figgyscript/Figgy/main/Figgyhub"))()
+                            end)
+                            if not ok then
+                                notify("خطأ في التشغيل", "تعذر تحميل سكربت فيغي، تأكد من الاتصال")
+                            end
+                        end)
+                    end
+                },
+                {
+                    title = "سينا (Sena Hub)",
+                    sub = "سكربت سينا الحصري لماب اسرق البيض",
+                    run = function(notify)
+                        InitAntiCheatShield()
+                        notify("ماب اسرق البيض", "تم تفعيل درع الحماية • جاري تشغيل سينا...")
+                        task.spawn(function()
+                            local ok = pcall(function()
+                                loadstring(game:HttpGet("https://senahub.xyz/senaexclusive"))()
+                            end)
+                            if not ok then
+                                notify("خطأ في التشغيل", "تعذر تحميل سكربت سينا، تأكد من الاتصال")
+                            end
+                        end)
+                    end
+                },
+                {
+                    title = "ديفاين (Divine Hub)",
+                    sub = "سكربت ديفاين المطور لماب اسرق البيض",
+                    run = function(notify)
+                        InitAntiCheatShield()
+                        notify("ماب اسرق البيض", "تم تفعيل درع الحماية • جاري تشغيل ديفاين...")
+                        task.spawn(function()
+                            local ok = pcall(function()
+                                loadstring(game:HttpGet("https://raw.githubusercontent.com/tienkhanh1/Aquavine/main/DivineHub"))()
+                            end)
+                            if not ok then
+                                notify("خطأ في التشغيل", "تعذر تحميل سكربت ديفاين، تأكد من الاتصال")
+                            end
+                        end)
+                    end
+                }
+            }
+        },
+        {
+            id = "egg_break",
+            name = "ماب اكسر بيض",
+            imageUrl = "https://j.top4top.io/p_3985ko2xu0.jpg",
+            fileName = "map_egg_break.jpg",
+            accent = Color3.fromRGB(255, 175, 40),
+            scripts = {
+                {
+                    title = "لينكس (Lynx Hub)",
+                    sub = "سكربت لينكس لتكسير وتفقيس البيض تلقائياً",
+                    run = function(notify)
+                        InitAntiCheatShield()
+                        notify("ماب اكسر بيض", "تم تفعيل درع الحماية • جاري تشغيل لينكس...")
+                        task.spawn(function()
+                            local ok = pcall(function()
+                                loadstring(game:HttpGet("https://raw.githubusercontent.com/4LynxX/Lynx/refs/heads/main/LynxxMain.lua"))()
+                            end)
+                            if not ok then
+                                notify("خطأ في التشغيل", "تعذر تحميل سكربت لينكس، تأكد من الاتصال")
+                            end
+                        end)
+                    end
+                },
+                {
+                    title = "كروفوس (Corvus Hub)",
+                    sub = "سكربت كروفوس الشامل لماب اكسر بيض",
+                    run = function(notify)
+                        InitAntiCheatShield()
+                        notify("ماب اكسر بيض", "تم تفعيل درع الحماية • جاري تشغيل كروفوس...")
+                        task.spawn(function()
+                            local ok = pcall(function()
+                                loadstring(game:HttpGet("https://raw.githubusercontent.com/vaensigma/Corvus/refs/heads/main/Loader"))()
+                            end)
+                            if not ok then
+                                notify("خطأ في التشغيل", "تعذر تحميل سكربت كروفوس، تأكد من الاتصال")
+                            end
+                        end)
+                    end
+                }
+            }
+        },
+        {
+            id = "blox_fruits",
+            name = "ماب بلوكس فروت",
+            imageUrl = "https://j.top4top.io/p_3985kztby0.jpg",
+            fileName = "map_blox_fruits.jpg",
+            accent = Color3.fromRGB(45, 175, 255),
+            scripts = {
+                {
+                    title = "ريدز كوبي (Redz v5)",
+                    sub = "سكربت ريدز كوبي بدون مفتاح • فارم ورايدات",
+                    run = function(notify)
+                        InitAntiCheatShield()
+                        notify("ماب بلوكس فروت", "تم تفعيل درع الحماية • جاري تشغيل ريدز كوبي...")
+                        task.spawn(function()
+                            local ok = pcall(function()
+                                loadstring(game:HttpGet("https://raw.githubusercontent.com/bloxfruitsnokey/Redz/refs/heads/main/Redz/v5.luau"))()
+                            end)
+                            if not ok then
+                                notify("خطأ في التشغيل", "تعذر تحميل ريدز كوبي، تأكد من الاتصال")
+                            end
+                        end)
+                    end
+                },
+                {
+                    title = "روبي (Ruby v5)",
+                    sub = "سكربت روبي بدون مفتاح • تلفيل وفواكه وسي بيست",
+                    run = function(notify)
+                        InitAntiCheatShield()
+                        notify("ماب بلوكس فروت", "تم تفعيل درع الحماية • جاري تشغيل روبي...")
+                        task.spawn(function()
+                            local ok = pcall(function()
+                                loadstring(game:HttpGet("https://raw.githubusercontent.com/bloxfruitsnokey/Redz/refs/heads/main/Ruby/v5.luau"))()
+                            end)
+                            if not ok then
+                                notify("خطأ في التشغيل", "تعذر تحميل سكربت روبي، تأكد من الاتصال")
+                            end
+                        end)
+                    end
+                }
+            }
+        }
+    }
+}
+
+-- ==========================================
+-- إخفاء الواجهة في حاوية محمية وتوليد اسم عشوائي ضد الكشف
+-- ==========================================
+local ParentGui
+pcall(function()
+    if gethui then ParentGui = gethui() end
+end)
+if not ParentGui then
+    local ok = pcall(function() return CoreGui:FindFirstChild("RobloxGui") end)
+    if ok then
+        ParentGui = CoreGui
+    end
+end
+if not ParentGui then
+    ParentGui = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- حذف أي نسخة سابقة من الذاكرة
+if _G._RummanaGuiRef and _G._RummanaGuiRef.Parent then
+    pcall(function() _G._RummanaGuiRef:Destroy() end)
+end
+
+local function RandomStealthName()
+    local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    local res = "Rbx_"
+    for i = 1, 12 do
+        local r = math.random(1, #chars)
+        res = res .. string.sub(chars, r, r)
+    end
+    return res
+end
+
+-- ==========================================
+-- نظام تحميل الصور والصوتيات من الروابط في دلتا
+-- ==========================================
+local getAssetFunc = getcustomasset or getsynasset
+local httpRequestFunc = request or http_request or (syn and syn.request) or (http and http.request)
+local ImageCache = {}
+local CachedAudioAsset = nil
+local IsDownloadingAudio = false
+
+local function DownloadUrlBytes(url)
+    local bodyData = nil
+    if httpRequestFunc then
+        local ok, res = pcall(function()
+            return httpRequestFunc({
+                Url = url,
+                Method = "GET",
+                Headers = {
+                    ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                }
+            })
+        end)
+        if ok and res and res.Body and #res.Body > 200 then
+            bodyData = res.Body
+        end
+    end
+    if not bodyData then
+        local ok, res = pcall(function()
+            return game:HttpGet(url)
+        end)
+        if ok and res and #res > 200 then
+            bodyData = res
+        end
+    end
+    return bodyData
+end
+
+local function LoadWebImageAsync(url, fileName, imageLabel, onLoaded)
+    if not url or url == "" then return end
+    if ImageCache[url] then
+        imageLabel.Image = ImageCache[url]
+        if onLoaded then onLoaded(true) end
+        return
+    end
+
+    task.spawn(function()
+        local finalAsset = nil
+
+        if getAssetFunc and writefile then
+            local folder = "RummanaHub_Maps"
+            pcall(function()
+                if isfolder and makefolder and not isfolder(folder) then
+                    makefolder(folder)
+                end
+            end)
+
+            local path = folder .. "/" .. fileName
+            local hasValidFile = false
+
+            pcall(function()
+                if isfile and isfile(path) and readfile then
+                    local existing = readfile(path)
+                    if existing and #existing > 200 then
+                        hasValidFile = true
+                    end
+                end
+            end)
+
+            if not hasValidFile then
+                local bodyData = DownloadUrlBytes(url)
+                if bodyData then
+                    pcall(function()
+                        writefile(path, bodyData)
+                        hasValidFile = true
+                    end)
+                end
+            end
+
+            if hasValidFile then
+                local ok, assetUri = pcall(function()
+                    return getAssetFunc(path)
+                end)
+                if ok and assetUri and assetUri ~= "" then
+                    finalAsset = assetUri
+                end
+            end
+        end
+
+        if finalAsset and imageLabel and imageLabel.Parent then
+            ImageCache[url] = finalAsset
+            imageLabel.Image = finalAsset
+            if onLoaded then onLoaded(true) end
+        else
+            if onLoaded then onLoaded(false) end
+        end
+    end)
+end
+
+-- لوحة الألوان الملكية
+local Colors = {
+    BgDark = Color3.fromRGB(13, 10, 12),
+    BgCrest = Color3.fromRGB(17, 13, 15),
+    BgPanel = Color3.fromRGB(20, 15, 18),
+    CardDark = Color3.fromRGB(23, 18, 21),
+    InputDark = Color3.fromRGB(15, 12, 14),
+    RedMain = Color3.fromRGB(225, 16, 36),
+    RedBright = Color3.fromRGB(255, 30, 54),
+    RedDark = Color3.fromRGB(115, 8, 20),
+    TextWhite = Color3.fromRGB(255, 255, 255),
+    TextGray = Color3.fromRGB(185, 180, 185),
+    BorderSubtle = Color3.fromRGB(56, 20, 26),
+    TikTokCyan = Color3.fromRGB(37, 244, 238),
+    TelegramBlue = Color3.fromRGB(42, 171, 238),
+    GreenSafe = Color3.fromRGB(40, 210, 105)
+}
+
+-- ==========================================
+-- نظام التحكم بحجم خط السكربت بالكامل
+-- ==========================================
+local FontOffset = 0
+local RegisteredTexts = {}
+
+local function ApplyFontOffset(inst)
+    if inst and inst.Parent and (inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")) then
+        local base = inst:GetAttribute("BaseTextSize")
+        if not base then
+            base = inst.TextSize
+            inst:SetAttribute("BaseTextSize", base)
+        end
+        inst.TextSize = math.clamp(base + FontOffset, 7, 46)
+    end
+end
+
+local function UpdateAllFonts()
+    for i = #RegisteredTexts, 1, -1 do
+        local obj = RegisteredTexts[i]
+        if obj and obj.Parent then
+            ApplyFontOffset(obj)
+        else
+            table.remove(RegisteredTexts, i)
+        end
+    end
+end
+
+local function Create(className, props, children)
+    local inst = Instance.new(className)
+    for k, v in pairs(props or {}) do
+        if k ~= "Parent" then inst[k] = v end
+    end
+    for _, child in ipairs(children or {}) do
+        child.Parent = inst
+    end
+    if props and props.Parent then inst.Parent = props.Parent end
+
+    if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
+        if props and props.TextSize then
+            inst:SetAttribute("BaseTextSize", props.TextSize)
+            inst.TextSize = math.clamp(props.TextSize + FontOffset, 7, 46)
+        end
+        table.insert(RegisteredTexts, inst)
+    end
+
+    return inst
+end
+
+local function AddCorner(parent, r)
+    return Create("UICorner", { CornerRadius = UDim.new(0, r), Parent = parent })
+end
+
+local function AddStroke(parent, col, thick, trans)
+    return Create("UIStroke", {
+        Color = col or Colors.RedMain,
+        Thickness = thick or 1.4,
+        Transparency = trans or 0,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Parent = parent
+    })
+end
+
+-- ==========================================
+-- رسام الأيقونات الهندسية للأقسام
+-- ==========================================
+local function BuildHomeIcon(parent, col, z)
+    local h = Create("Frame", { Size = UDim2.new(0, 18, 0, 18), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 10, 0, 2.5), Position = UDim2.new(0.5, -3, 0, 5), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = -38, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 1)
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 10, 0, 2.5), Position = UDim2.new(0.5, 3, 0, 5), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 38, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 1)
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 11, 0, 8), Position = UDim2.new(0.5, 0, 0, 12), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 2)
+    return h
+end
+
+local function BuildScriptsIcon(parent, col, z)
+    local h = Create("Frame", { Size = UDim2.new(0, 18, 0, 18), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    for i, w in ipairs({14, 10, 13}) do
+        AddCorner(Create("Frame", { Size = UDim2.new(0, w, 0, 2.5), Position = UDim2.new(0.5, 0, 0, 3 + (i - 1) * 5), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 2)
+    end
+    return h
+end
+
+local function BuildMusicIcon(parent, col, z)
+    local h = Create("Frame", { Size = UDim2.new(0, 18, 0, 18), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 10, 0, 2.5), Position = UDim2.new(0, 5, 0, 3), Rotation = -10, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 1)
+    Create("Frame", { Size = UDim2.new(0, 2.2, 0, 10), Position = UDim2.new(0, 5, 0, 4), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h })
+    Create("Frame", { Size = UDim2.new(0, 2.2, 0, 10), Position = UDim2.new(0, 13, 0, 3), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h })
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 5, 0, 4.5), Position = UDim2.new(0, 2, 0, 12), BackgroundColor3 = col, ZIndex = z + 1, Parent = h }), 4)
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 5, 0, 4.5), Position = UDim2.new(0, 10, 0, 11), BackgroundColor3 = col, ZIndex = z + 1, Parent = h }), 4)
+    return h
+end
+
+local function BuildGearIcon(parent, col, z)
+    local h = Create("Frame", { Size = UDim2.new(0, 18, 0, 18), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    for rot = 0, 135, 45 do
+        AddCorner(Create("Frame", { Size = UDim2.new(0, 2.6, 0, 16), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = rot, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 1)
+    end
+    local ring = Create("Frame", { Size = UDim2.new(0, 11, 0, 11), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Colors.BgPanel, ZIndex = z + 2, Parent = h })
+    AddCorner(ring, 6)
+    AddStroke(ring, col, 2.2)
+    return h
+end
+
+local function BuildCrownIcon(parent, col, z, scale)
+    scale = scale or 1
+    local h = Create("Frame", { Size = UDim2.new(0, 20 * scale, 0, 16 * scale), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    AddCorner(Create("Frame", { Size = UDim2.new(1, -2, 0, 3.5 * scale), Position = UDim2.new(0.5, 0, 1, -2), AnchorPoint = Vector2.new(0.5, 1), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 2)
+    for idx, xRatio in ipairs({0.18, 0.5, 0.82}) do
+        local peakH = (idx == 2) and (10 * scale) or (7.5 * scale)
+        AddCorner(Create("Frame", { Size = UDim2.new(0, 4.5 * scale, 0, peakH), Position = UDim2.new(xRatio, 0, 1, -3.5 * scale), AnchorPoint = Vector2.new(0.5, 1), Rotation = (idx == 1 and -14) or (idx == 3 and 14) or 0, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 2)
+    end
+    return h
+end
+
+local function BuildCloseXIcon(parent, col, z)
+    local h = Create("Frame", { Size = UDim2.new(0, 16, 0, 16), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    for _, rot in ipairs({45, -45}) do
+        AddCorner(Create("Frame", { Size = UDim2.new(0, 15, 0, 2.4), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = rot, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 2)
+    end
+    return h
+end
+
+local function BuildSparkle(parent, sz, col, z)
+    local sp = Create("Frame", { Size = UDim2.new(0, sz, 0, sz), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    AddCorner(Create("Frame", { Size = UDim2.new(0, math.max(2, sz * 0.22), 1, 0), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = sp }), sz)
+    AddCorner(Create("Frame", { Size = UDim2.new(1, 0, 0, math.max(2, sz * 0.22)), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = sp }), sz)
+    return sp
+end
+
+local function BuildStarIcon(parent, sz, col, z)
+    local st = Create("Frame", { Size = UDim2.new(0, sz, 0, sz), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    for rot = 0, 144, 36 do
+        AddCorner(Create("Frame", { Size = UDim2.new(0, sz * 0.34, 0, sz), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = rot, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = st }), 2)
+    end
+    return st
+end
+
+local function BuildHeartIcon(parent, col, z)
+    local h = Create("Frame", { Size = UDim2.new(0, 15, 0, 14), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 8, 0, 8), Position = UDim2.new(0.5, 0, 0.56, 0), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 45, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 2)
+    for _, xR in ipairs({0.28, 0.72}) do
+        AddCorner(Create("Frame", { Size = UDim2.new(0, 8, 0, 8), Position = UDim2.new(xR, 0, 0.35, 0), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = h }), 5)
+    end
+    return h
+end
+
+local function BuildBoltIcon(parent, col, z)
+    local b = Create("Frame", { Size = UDim2.new(0, 14, 0, 16), BackgroundTransparency = 1, ZIndex = z, Parent = parent })
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 4.5, 0, 9), Position = UDim2.new(0.45, 0, 0.32, 0), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 22, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = b }), 1)
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 4.5, 0, 9), Position = UDim2.new(0.55, 0, 0.68, 0), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 22, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z + 1, Parent = b }), 1)
+    return b
+end
+
+-- ==========================================
+-- إنشاء الشاشة والإشعارات (باسم عشوائي مشفر)
+-- ==========================================
+local ScreenGui = Create("ScreenGui", {
+    Name = RandomStealthName(),
+    ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    Parent = ParentGui
+})
+_G._RummanaGuiRef = ScreenGui
+
+local NotifyHolder = Create("Frame", {
+    Size = UDim2.new(0, 250, 0, 180),
+    Position = UDim2.new(1, -265, 1, -195),
+    BackgroundTransparency = 1,
+    ZIndex = 100,
+    Parent = ScreenGui
+}, {
+    Create("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 8) })
+})
+
+local function Notify(title, msg)
+    local toast = Create("Frame", { Size = UDim2.new(1, 0, 0, 50), BackgroundColor3 = Colors.BgPanel, ZIndex = 101, Parent = NotifyHolder })
+    AddCorner(toast, 10)
+    AddStroke(toast, Colors.RedBright, 1.5)
+    AddCorner(Create("Frame", { Size = UDim2.new(0, 4, 1, -12), Position = UDim2.new(1, -10, 0, 6), BackgroundColor3 = Colors.RedBright, BorderSizePixel = 0, ZIndex = 102, Parent = toast }), 3)
+    Create("TextLabel", { Size = UDim2.new(1, -24, 0, 20), Position = UDim2.new(0, 10, 0, 4), BackgroundTransparency = 1, Text = title, TextColor3 = Colors.RedBright, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 102, Parent = toast })
+    Create("TextLabel", { Size = UDim2.new(1, -24, 0, 20), Position = UDim2.new(0, 10, 0, 25), BackgroundTransparency = 1, Text = msg, TextColor3 = Colors.TextWhite, Font = Enum.Font.Gotham, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 102, Parent = toast })
+    task.delay(3, function()
+        if toast and toast.Parent then
+            TweenService:Create(toast, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+            task.wait(0.25)
+            toast:Destroy()
+        end
+    end)
+end
+
+-- الحاوية الرئيسية المتجاوبة
+local DefaultPos = UDim2.new(0.5, 0, 0.5, 0)
+local RootContainer = Create("Frame", {
+    Name = RandomStealthName(),
+    Size = UDim2.new(0, 620, 0, 405),
+    Position = DefaultPos,
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundTransparency = 1,
+    Parent = ScreenGui
+})
+
+local UIScaleObj = Create("UIScale", { Parent = RootContainer })
+local function SetInitialScale()
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1000, 500)
+    UIScaleObj.Scale = math.clamp(math.min((vp.X * 0.92) / 620, (vp.Y * 0.88) / 405), 0.58, 1.15)
+end
+SetInitialScale()
+
+-- ==========================================
+-- 1. الهيكل الرئيسي والحدود المتصلة وصورة سكن اللاعب
+-- ==========================================
+local MainBorder = Create("Frame", {
+    Size = UDim2.new(0, 610, 0, 356), Position = UDim2.new(0.5, 0, 0.5, 18), AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundColor3 = Colors.RedMain, ZIndex = 2, Parent = RootContainer
+})
+AddCorner(MainBorder, 22)
+Create("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 35, 60)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(135, 12, 26)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 35, 60)) }), Rotation = 25, Parent = MainBorder })
+
+local CrestOuterRing = Create("Frame", {
+    Size = UDim2.new(0, 96, 0, 96), Position = UDim2.new(0, 26, 0, 6),
+    BackgroundColor3 = Colors.RedBright, ZIndex = 3, Parent = RootContainer
+})
+AddCorner(CrestOuterRing, 48)
+
+local MainInnerBody = Create("Frame", {
+    Size = UDim2.new(0, 606, 0, 352), Position = UDim2.new(0.5, 0, 0.5, 18), AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundColor3 = Colors.BgDark, ClipsDescendants = true, Active = true, ZIndex = 4, Parent = RootContainer
+})
+AddCorner(MainInnerBody, 20)
+
+local CrestInnerFill = Create("Frame", {
+    Size = UDim2.new(0, 92, 0, 92), Position = UDim2.new(0, 28, 0, 8),
+    BackgroundColor3 = Colors.BgCrest, ClipsDescendants = true, Active = true, ZIndex = 5, Parent = RootContainer
+})
+AddCorner(CrestInnerFill, 46)
+
+AddCorner(Create("Frame", {
+    Size = UDim2.new(0, 76, 0, 76), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundColor3 = Colors.RedMain, BackgroundTransparency = 0.78, ZIndex = 6, Parent = CrestInnerFill
+}), 38)
+
+local PlayerAvatarImg = Create("ImageLabel", {
+    Size = UDim2.new(0, 84, 0, 84), Position = UDim2.new(0.5, 0, 0.5, 2), AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 7, Parent = CrestInnerFill
+})
+AddCorner(PlayerAvatarImg, 42)
+task.spawn(function()
+    local ok, thumb = pcall(function()
+        return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.AvatarBust, Enum.ThumbnailSize.Size420x420)
+    end)
+    if ok and thumb then PlayerAvatarImg.Image = thumb end
+end)
+
+-- إضاءة الهيدر والعنوان
+for _, d in ipairs({ { x = 260, w = 40, a = 0.22 }, { x = 318, w = 26, a = 0.14 }, { x = 362, w = 52, a = 0.20 } }) do
+    local beam = Create("Frame", { Size = UDim2.new(0, d.w, 0, 110), Position = UDim2.new(0, d.x, 0, -25), Rotation = 35, BackgroundColor3 = Colors.RedBright, BackgroundTransparency = 1 - d.a, BorderSizePixel = 0, ZIndex = 5, Parent = MainInnerBody })
+    Create("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) }), Rotation = 90, Parent = beam })
+end
+
+local HeaderTitle = Create("TextLabel", {
+    Size = UDim2.new(0, 130, 0, 44), Position = UDim2.new(0, 128, 0, 7),
+    BackgroundTransparency = 1, Text = Config.Title, TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBlack, TextSize = 35, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8, Parent = MainInnerBody
+})
+local TitleStroke = Instance.new("UIStroke")
+TitleStroke.Color = Colors.RedBright
+TitleStroke.Thickness = 1.8
+TitleStroke.Transparency = 0.35
+TitleStroke.Parent = HeaderTitle
+
+local HeaderSparkle = BuildSparkle(MainInnerBody, 17, Colors.RedBright, 8)
+HeaderSparkle.Position = UDim2.new(0, 224, 0, 20)
+
+-- شارة حالة درع الحماية في الهيدر
+local ShieldBadge = Create("Frame", {
+    Size = UDim2.new(0, 118, 0, 24),
+    Position = UDim2.new(0, 254, 0, 16),
+    BackgroundColor3 = Color3.fromRGB(16, 34, 24),
+    ZIndex = 9,
+    Parent = MainInnerBody
+})
+AddCorner(ShieldBadge, 8)
+AddStroke(ShieldBadge, Colors.GreenSafe, 1.1)
+local ShieldDot = Create("Frame", {
+    Size = UDim2.new(0, 8, 0, 8),
+    Position = UDim2.new(0, 8, 0.5, 0),
+    AnchorPoint = Vector2.new(0, 0.5),
+    BackgroundColor3 = Colors.GreenSafe,
+    ZIndex = 10,
+    Parent = ShieldBadge
+})
+AddCorner(ShieldDot, 4)
+local ShieldHeaderLbl = Create("TextLabel", {
+    Size = UDim2.new(1, -22, 1, 0),
+    Position = UDim2.new(1, -6, 0, 0),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundTransparency = 1,
+    Text = "الحماية: مفعلة",
+    TextColor3 = Colors.GreenSafe,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 10,
+    Parent = ShieldBadge
+})
+
+-- أزرار الإعدادات والإغلاق أعلى اليمين
+local TopSettingsBtn = Create("TextButton", { Size = UDim2.new(0, 34, 0, 34), Position = UDim2.new(1, -92, 0, 10), BackgroundColor3 = Colors.BgPanel, Text = "", ZIndex = 10, Parent = MainInnerBody })
+AddCorner(TopSettingsBtn, 10)
+AddStroke(TopSettingsBtn, Colors.BorderSubtle, 1.3)
+local gIcon = BuildGearIcon(TopSettingsBtn, Colors.TextWhite, 11)
+gIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
+gIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+
+local TopCloseBtn = Create("TextButton", { Size = UDim2.new(0, 34, 0, 34), Position = UDim2.new(1, -48, 0, 10), BackgroundColor3 = Colors.BgPanel, Text = "", ZIndex = 10, Parent = MainInnerBody })
+AddCorner(TopCloseBtn, 10)
+AddStroke(TopCloseBtn, Colors.BorderSubtle, 1.3)
+local xIcon = BuildCloseXIcon(TopCloseBtn, Colors.TextWhite, 11)
+xIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
+xIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+
+local ReopenPill = Create("TextButton", {
+    Size = UDim2.new(0, 125, 0, 36), Position = UDim2.new(0.5, 0, 0, 12), AnchorPoint = Vector2.new(0.5, 0),
+    BackgroundColor3 = Colors.BgDark, Text = "  " .. Config.Title .. " " .. Config.Version, TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold, TextSize = 13, Visible = false, ZIndex = 50, Parent = ScreenGui
+})
+AddCorner(ReopenPill, 18)
+AddStroke(ReopenPill, Colors.RedBright, 1.8)
+AddCorner(Create("Frame", { Size = UDim2.new(0, 8, 0, 8), Position = UDim2.new(0, 12, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Colors.RedBright, ZIndex = 51, Parent = ReopenPill }), 4)
+
+TopCloseBtn.MouseButton1Click:Connect(function()
+    RootContainer.Visible = false
+    ReopenPill.Visible = true
+    Notify(Config.Title .. " " .. Config.Version, "تم تصغير الواجهة، اضغط بالأعلى لإعادتها")
+end)
+ReopenPill.MouseButton1Click:Connect(function()
+    RootContainer.Visible = true
+    ReopenPill.Visible = false
+end)
+
+-- ==========================================
+-- 2. القائمة الجانبية والأقسام الأربعة
+-- ==========================================
+local Sidebar = Create("Frame", {
+    Size = UDim2.new(0, 144, 0, 276),
+    Position = UDim2.new(0, 12, 0, 68),
+    BackgroundTransparency = 1,
+    ZIndex = 12,
+    Parent = MainInnerBody
+})
+
+Create("Frame", { Size = UDim2.new(0, 1, 0, 282), Position = UDim2.new(0, 163, 0, 60), BackgroundColor3 = Color3.fromRGB(45, 17, 22), BorderSizePixel = 0, ZIndex = 6, Parent = MainInnerBody })
+
+local SidebarDeco = Create("Frame", { Size = UDim2.new(1, 0, 0, 60), Position = UDim2.new(0, 0, 1, -58), ClipsDescendants = true, BackgroundTransparency = 1, ZIndex = 8, Parent = Sidebar })
+for _, xOff in ipairs({8, 34, 60}) do
+    Create("Frame", { Size = UDim2.new(0, 15, 0, 70), Position = UDim2.new(0, xOff, 0, -4), Rotation = 35, BackgroundColor3 = Colors.RedMain, BackgroundTransparency = 0.80, BorderSizePixel = 0, ZIndex = 8, Parent = SidebarDeco })
+end
+local BottomCrownWrap = Create("Frame", { Size = UDim2.new(0, 42, 0, 34), Position = UDim2.new(0.5, 0, 0.5, 2), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = -16, BackgroundTransparency = 1, ZIndex = 9, Parent = SidebarDeco })
+local bCrown = BuildCrownIcon(BottomCrownWrap, Colors.RedMain, 9, 1.7)
+bCrown.Position = UDim2.new(0.5, 0, 0.5, 0)
+bCrown.AnchorPoint = Vector2.new(0.5, 0.5)
+
+-- منطقة المحتوى والفوتر
+local ContentArea = Create("Frame", {
+    Size = UDim2.new(0, 420, 0, 248), Position = UDim2.new(0, 172, 0, 58),
+    BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 8, Parent = MainInnerBody
+})
+
+local FooterBar = Create("Frame", {
+    Size = UDim2.new(0, 420, 0, 30), Position = UDim2.new(0, 172, 0, 312),
+    BackgroundColor3 = Color3.fromRGB(17, 13, 15), ZIndex = 8, Parent = MainInnerBody
+})
+AddCorner(FooterBar, 10)
+AddStroke(FooterBar, Color3.fromRGB(45, 17, 22), 1)
+local BoltHolder = BuildBoltIcon(FooterBar, Colors.RedBright, 9)
+BoltHolder.Position = UDim2.new(0, 12, 0.5, 0)
+BoltHolder.AnchorPoint = Vector2.new(0, 0.5)
+Create("TextLabel", { Size = UDim2.new(0, 140, 1, 0), Position = UDim2.new(0, 30, 0, 0), BackgroundTransparency = 1, RichText = true, Text = '<font color="#FF1E36">' .. Config.Version .. '</font>  <font color="#FFFFFF">الإصدار</font>', Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9, Parent = FooterBar })
+local HeartHolder = BuildHeartIcon(FooterBar, Colors.RedBright, 9)
+HeartHolder.Position = UDim2.new(1, -12, 0.5, 0)
+HeartHolder.AnchorPoint = Vector2.new(1, 0.5)
+Create("TextLabel", { Size = UDim2.new(0, 190, 1, 0), Position = UDim2.new(1, -33, 0, 0), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1, Text = "رمانة .. دائماً الأفضل", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 9, Parent = FooterBar })
+
+-- إنشاء الصفحات الأربع
+local Pages = {}
+local NavButtons = {}
+local ResetScriptsView = nil
+
+local function CreatePage(id)
+    local p = Create("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false, ZIndex = 8, Parent = ContentArea })
+    Pages[id] = p
+    return p
+end
+
+local HomePage = CreatePage("Home")
+HomePage.Visible = true
+local ScriptsPage = CreatePage("Scripts")
+local MusicPage = CreatePage("Music")
+local SettingsPage = CreatePage("Settings")
+
+local function SelectTab(tabId)
+    for id, page in pairs(Pages) do
+        page.Visible = (id == tabId)
+    end
+    for id, item in pairs(NavButtons) do
+        local active = (id == tabId)
+        TweenService:Create(item.btn, TweenInfo.new(0.2), {
+            BackgroundColor3 = active and Colors.RedMain or Color3.fromRGB(22, 17, 20)
+        }):Play()
+        item.grad.Enabled = active
+        item.stroke.Color = active and Color3.fromRGB(255, 115, 130) or Color3.fromRGB(46, 18, 24)
+        item.stroke.Thickness = active and 1.5 or 1
+    end
+    if tabId == "Scripts" and ResetScriptsView then
+        ResetScriptsView()
+    end
+end
+
+local TabsConfig = {
+    { id = "Home",     label = "الرئيسية", icon = BuildHomeIcon },
+    { id = "Scripts",  label = "سكربتات",  icon = BuildScriptsIcon },
+    { id = "Music",    label = "موسيقي",   icon = BuildMusicIcon },
+    { id = "Settings", label = "اعدادات",  icon = BuildGearIcon }
+}
+
+for idx, tab in ipairs(TabsConfig) do
+    local isFirst = (idx == 1)
+    local btn = Create("TextButton", {
+        Size = UDim2.new(1, 0, 0, 42),
+        Position = UDim2.new(0, 0, 0, (idx - 1) * 50),
+        BackgroundColor3 = isFirst and Colors.RedMain or Color3.fromRGB(22, 17, 20),
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 15,
+        Parent = Sidebar
+    })
+    AddCorner(btn, 11)
+    local stroke = AddStroke(btn, isFirst and Color3.fromRGB(255, 115, 130) or Color3.fromRGB(46, 18, 24), isFirst and 1.5 or 1)
+    local grad = Create("UIGradient", {
+        Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 32, 56)), ColorSequenceKeypoint.new(1, Color3.fromRGB(165, 8, 26)) }),
+        Enabled = isFirst,
+        Parent = btn
+    })
+
+    local ic = tab.icon(btn, Colors.TextWhite, 16)
+    ic.Position = UDim2.new(0, 12, 0.5, 0)
+    ic.AnchorPoint = Vector2.new(0, 0.5)
+
+    Create("TextLabel", {
+        Size = UDim2.new(1, -42, 1, 0),
+        Position = UDim2.new(1, -12, 0, 0),
+        AnchorPoint = Vector2.new(1, 0),
+        BackgroundTransparency = 1,
+        Text = tab.label,
+        TextColor3 = Colors.TextWhite,
+        Font = Enum.Font.GothamBold,
+        TextSize = 15,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 16,
+        Parent = btn
+    })
+
+    NavButtons[tab.id] = { btn = btn, stroke = stroke, grad = grad }
+    btn.MouseButton1Click:Connect(function()
+        SelectTab(tab.id)
+    end)
+end
+
+TopSettingsBtn.MouseButton1Click:Connect(function()
+    SelectTab("Settings")
+end)
+
+-- ==========================================
+-- 3. محتوى صفحة [ الرئيسية ]: ترحيب + آخر التحديثات + تيك توك وتليكرام
+-- ==========================================
+local WelcomeCard = Create("Frame", { Size = UDim2.new(1, 0, 0, 62), BackgroundColor3 = Colors.CardDark, ZIndex = 9, Parent = HomePage })
+AddCorner(WelcomeCard, 13)
+AddStroke(WelcomeCard, Colors.BorderSubtle, 1.2)
+Create("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 20, 23)), ColorSequenceKeypoint.new(0.7, Color3.fromRGB(20, 15, 18)), ColorSequenceKeypoint.new(1, Color3.fromRGB(52, 12, 18)) }), Parent = WelcomeCard })
+
+local RobloxSq = Create("Frame", { Size = UDim2.new(0, 30, 0, 30), Position = UDim2.new(0, 20, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Rotation = -14, BackgroundColor3 = Color3.fromRGB(238, 238, 242), BorderSizePixel = 0, ZIndex = 10, Parent = WelcomeCard })
+AddCorner(RobloxSq, 5)
+AddCorner(Create("Frame", { Size = UDim2.new(0, 10, 0, 10), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Colors.CardDark, BorderSizePixel = 0, ZIndex = 11, Parent = RobloxSq }), 2)
+
+Create("TextLabel", { Size = UDim2.new(1, -110, 0, 22), Position = UDim2.new(0, 64, 0, 10), BackgroundTransparency = 1, Text = "مرحباً بك في رمانة", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBlack, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 10, Parent = WelcomeCard })
+Create("TextLabel", { Size = UDim2.new(1, -110, 0, 18), Position = UDim2.new(0, 64, 0, 34), BackgroundTransparency = 1, Text = "أهلاً " .. LocalPlayer.DisplayName .. " • محمي بدرع Anti-Kick", TextColor3 = Colors.TextGray, Font = Enum.Font.Gotham, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 10, Parent = WelcomeCard })
+local bSp = BuildSparkle(WelcomeCard, 18, Colors.RedBright, 10)
+bSp.Position = UDim2.new(1, -28, 0.5, 0)
+bSp.AnchorPoint = Vector2.new(0.5, 0.5)
+
+local UpdatesBar = Create("Frame", { Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 0, 68), BackgroundColor3 = Color3.fromRGB(20, 15, 18), ClipsDescendants = true, ZIndex = 9, Parent = HomePage })
+AddCorner(UpdatesBar, 8)
+Create("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(20, 15, 18)), ColorSequenceKeypoint.new(0.75, Color3.fromRGB(48, 12, 18)), ColorSequenceKeypoint.new(1, Color3.fromRGB(90, 12, 22)) }), Parent = UpdatesBar })
+local uStar = BuildStarIcon(UpdatesBar, 13, Colors.RedBright, 10)
+uStar.Position = UDim2.new(0, 11, 0.5, 0)
+uStar.AnchorPoint = Vector2.new(0, 0.5)
+Create("TextLabel", { Size = UDim2.new(0, 180, 1, 0), Position = UDim2.new(0, 32, 0, 0), BackgroundTransparency = 1, Text = "آخر التحديثات", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 10, Parent = UpdatesBar })
+for idx, xPos in ipairs({-48, -24}) do
+    Create("Frame", { Size = UDim2.new(0, 14, 0, 32), Position = UDim2.new(1, xPos, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 28, BackgroundColor3 = (idx == 1) and Colors.RedBright or Colors.RedDark, BorderSizePixel = 0, ZIndex = 10, Parent = UpdatesBar })
+end
+
+local UpdatesBox = Create("Frame", { Size = UDim2.new(1, 0, 0, 88), Position = UDim2.new(0, 0, 0, 100), BackgroundColor3 = Colors.CardDark, ZIndex = 9, Parent = HomePage })
+AddCorner(UpdatesBox, 12)
+AddStroke(UpdatesBox, Colors.BorderSubtle, 1.2)
+local UpdatesScroll = Create("ScrollingFrame", { Size = UDim2.new(1, -14, 1, -10), Position = UDim2.new(0, 7, 0, 5), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = Colors.RedBright, CanvasSize = UDim2.new(0, 0, 0, #Config.Updates * 28), ZIndex = 10, Parent = UpdatesBox }, { Create("UIListLayout", { Padding = UDim.new(0, 4) }) })
+for _, upd in ipairs(Config.Updates) do
+    local row = Create("Frame", { Size = UDim2.new(1, -4, 0, 24), BackgroundColor3 = Color3.fromRGB(18, 14, 16), ZIndex = 11, Parent = UpdatesScroll })
+    AddCorner(row, 6)
+    local badge = Create("TextLabel", { Size = UDim2.new(0, 74, 0, 18), Position = UDim2.new(1, -6, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = Colors.RedMain, Text = upd.tag, TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 10, ZIndex = 12, Parent = row })
+    AddCorner(badge, 5)
+    Create("TextLabel", { Size = UDim2.new(1, -90, 1, 0), Position = UDim2.new(0, 8, 0, 0), BackgroundTransparency = 1, Text = upd.text, TextColor3 = Colors.TextGray, Font = Enum.Font.GothamBold, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 12, Parent = row })
+end
+
+local SocialRow = Create("Frame", { Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(0, 0, 0, 194), BackgroundTransparency = 1, ZIndex = 9, Parent = HomePage })
+local function CreateSocialCard(isRight, title, handle, link, accent, tag)
+    local card = Create("Frame", { Size = UDim2.new(0.488, 0, 1, 0), Position = isRight and UDim2.new(1, 0, 0, 0) or UDim2.new(0, 0, 0, 0), AnchorPoint = isRight and Vector2.new(1, 0) or Vector2.new(0, 0), BackgroundColor3 = Colors.CardDark, ZIndex = 10, Parent = SocialRow })
+    AddCorner(card, 12)
+    AddStroke(card, Colors.BorderSubtle, 1.2)
+    local iconBox = Create("Frame", { Size = UDim2.new(0, 34, 0, 34), Position = UDim2.new(0, 9, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = accent, BackgroundTransparency = 0.84, ZIndex = 11, Parent = card })
+    AddCorner(iconBox, 9)
+    AddStroke(iconBox, accent, 1.2, 0.25)
+    Create("TextLabel", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = tag, TextColor3 = accent, Font = Enum.Font.GothamBlack, TextSize = 12, ZIndex = 12, Parent = iconBox })
+    Create("TextLabel", { Size = UDim2.new(1, -104, 0, 18), Position = UDim2.new(0, 50, 0, 8), BackgroundTransparency = 1, Text = title, TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = card })
+    Create("TextLabel", { Size = UDim2.new(1, -104, 0, 16), Position = UDim2.new(0, 50, 0, 27), BackgroundTransparency = 1, Text = handle, TextColor3 = Colors.TextGray, Font = Enum.Font.Gotham, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 11, Parent = card })
+    local copyBtn = Create("TextButton", { Size = UDim2.new(0, 44, 0, 26), Position = UDim2.new(1, -8, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = Colors.RedBright, Text = "نسخ", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 11, ZIndex = 12, Parent = card })
+    AddCorner(copyBtn, 8)
+    copyBtn.MouseButton1Click:Connect(function()
+        if setclipboard then pcall(function() setclipboard(link) end) end
+        copyBtn.Text = "تم ✓"
+        Notify(title, "تم نسخ الحساب: " .. link)
+        task.delay(1.5, function() if copyBtn and copyBtn.Parent then copyBtn.Text = "نسخ" end end)
+    end)
+end
+CreateSocialCard(false, "حساب تيك توك", Config.TikTokUser, Config.TikTokLink, Colors.TikTokCyan, "TT")
+CreateSocialCard(true, "قناة تليكرام", Config.TelegramUser, Config.TelegramLink, Colors.TelegramBlue, "TG")
+
+-- ==========================================
+-- 4. محتوى صفحة [ سكربتات ]: عرض المابات بالصور -> دخول الماب -> قائمة سكربتات الماب
+-- ==========================================
+local MapsListView = Create("Frame", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Visible = true,
+    ZIndex = 9,
+    Parent = ScriptsPage
+})
+
+local MapScriptsView = Create("Frame", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+    Visible = false,
+    ZIndex = 9,
+    Parent = ScriptsPage
+})
+
+local MapsTopBar = Create("Frame", {
+    Size = UDim2.new(1, 0, 0, 32),
+    BackgroundColor3 = Colors.CardDark,
+    ZIndex = 10,
+    Parent = MapsListView
+})
+AddCorner(MapsTopBar, 10)
+AddStroke(MapsTopBar, Colors.BorderSubtle, 1.2)
+
+local MapSearchBox = Create("TextBox", {
+    Size = UDim2.new(0, 185, 0, 24),
+    Position = UDim2.new(0, 6, 0.5, 0),
+    AnchorPoint = Vector2.new(0, 0.5),
+    BackgroundColor3 = Colors.InputDark,
+    PlaceholderText = "ابحث عن ماب...",
+    PlaceholderColor3 = Colors.TextGray,
+    Text = "",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ClearTextOnFocus = false,
+    ZIndex = 11,
+    Parent = MapsTopBar
+})
+AddCorner(MapSearchBox, 7)
+AddStroke(MapSearchBox, Color3.fromRGB(45, 18, 24), 1)
+
+Create("TextLabel", {
+    Size = UDim2.new(1, -205, 1, 0),
+    Position = UDim2.new(1, -12, 0, 0),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundTransparency = 1,
+    Text = "اختر الماب لعرض سكربتاته",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 11,
+    Parent = MapsTopBar
+})
+
+local MapsGridScroll = Create("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 1, -38),
+    Position = UDim2.new(0, 0, 0, 38),
+    BackgroundTransparency = 1,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = Colors.RedBright,
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    ZIndex = 10,
+    Parent = MapsListView
+}, {
+    Create("UIGridLayout", {
+        CellSize = UDim2.new(0, 132, 0, 202),
+        CellPadding = UDim2.new(0, 8, 0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    })
+})
+
+local InsideMapBar = Create("Frame", {
+    Size = UDim2.new(1, 0, 0, 36),
+    BackgroundColor3 = Colors.CardDark,
+    ZIndex = 10,
+    Parent = MapScriptsView
+})
+AddCorner(InsideMapBar, 10)
+AddStroke(InsideMapBar, Colors.RedMain, 1.3)
+
+local BackToMapsBtn = Create("TextButton", {
+    Size = UDim2.new(0, 106, 0, 26),
+    Position = UDim2.new(0, 6, 0.5, 0),
+    AnchorPoint = Vector2.new(0, 0.5),
+    BackgroundColor3 = Colors.RedBright,
+    Text = "➔  رجوع للمابات",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    ZIndex = 11,
+    Parent = InsideMapBar
+})
+AddCorner(BackToMapsBtn, 8)
+
+local SelectedMapThumb = Create("ImageLabel", {
+    Size = UDim2.new(0, 26, 0, 26),
+    Position = UDim2.new(1, -8, 0.5, 0),
+    AnchorPoint = Vector2.new(1, 0.5),
+    BackgroundColor3 = Colors.InputDark,
+    ScaleType = Enum.ScaleType.Crop,
+    ZIndex = 11,
+    Parent = InsideMapBar
+})
+AddCorner(SelectedMapThumb, 7)
+AddStroke(SelectedMapThumb, Colors.RedBright, 1)
+
+local SelectedMapTitle = Create("TextLabel", {
+    Size = UDim2.new(1, -156, 1, 0),
+    Position = UDim2.new(1, -40, 0, 0),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundTransparency = 1,
+    Text = "سكربتات الماب",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBlack,
+    TextSize = 13,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 11,
+    Parent = InsideMapBar
+})
+
+local InsideScriptsScroll = Create("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 1, -42),
+    Position = UDim2.new(0, 0, 0, 42),
+    BackgroundTransparency = 1,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = Colors.RedBright,
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    ZIndex = 10,
+    Parent = MapScriptsView
+}, {
+    Create("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder })
+})
+
+local function OpenMapScripts(mapData, loadedImgUri)
+    MapsListView.Visible = false
+    MapScriptsView.Visible = true
+    SelectedMapTitle.Text = mapData.name
+    SelectedMapThumb.Image = loadedImgUri or ImageCache[mapData.imageUrl] or ""
+
+    for _, child in ipairs(InsideScriptsScroll:GetChildren()) do
+        if child:IsA("Frame") then
+            child:Destroy()
+        end
+    end
+
+    for idx, sc in ipairs(mapData.scripts) do
+        local row = Create("Frame", {
+            Size = UDim2.new(1, -6, 0, 52),
+            BackgroundColor3 = Colors.CardDark,
+            LayoutOrder = idx,
+            ZIndex = 11,
+            Parent = InsideScriptsScroll
+        })
+        AddCorner(row, 11)
+        AddStroke(row, Colors.BorderSubtle, 1.2)
+
+        local runBtn = Create("TextButton", {
+            Size = UDim2.new(0, 74, 0, 30),
+            Position = UDim2.new(0, 10, 0.5, 0),
+            AnchorPoint = Vector2.new(0, 0.5),
+            BackgroundColor3 = Colors.RedBright,
+            Text = "تشغيل",
+            TextColor3 = Colors.TextWhite,
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            ZIndex = 12,
+            Parent = row
+        })
+        AddCorner(runBtn, 8)
+
+        Create("TextLabel", {
+            Size = UDim2.new(1, -98, 0, 20),
+            Position = UDim2.new(1, -12, 0, 6),
+            AnchorPoint = Vector2.new(1, 0),
+            BackgroundTransparency = 1,
+            Text = sc.title,
+            TextColor3 = Colors.TextWhite,
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 12,
+            Parent = row
+        })
+
+        Create("TextLabel", {
+            Size = UDim2.new(1, -98, 0, 16),
+            Position = UDim2.new(1, -12, 0, 28),
+            AnchorPoint = Vector2.new(1, 0),
+            BackgroundTransparency = 1,
+            Text = sc.sub,
+            TextColor3 = Colors.TextGray,
+            Font = Enum.Font.Gotham,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 12,
+            Parent = row
+        })
+
+        runBtn.MouseButton1Click:Connect(function()
+            if sc.run then
+                sc.run(Notify)
+            else
+                Notify(mapData.name, "تم تشغيل: " .. sc.title)
+            end
+        end)
+    end
+end
+
+ResetScriptsView = function()
+    MapScriptsView.Visible = false
+    MapsListView.Visible = true
+end
+
+BackToMapsBtn.MouseButton1Click:Connect(ResetScriptsView)
+
+local MapCardsList = {}
+for idx, mapData in ipairs(Config.Maps) do
+    local card = Create("TextButton", {
+        BackgroundColor3 = Colors.CardDark,
+        Text = "",
+        AutoButtonColor = false,
+        ClipsDescendants = true,
+        LayoutOrder = idx,
+        ZIndex = 11,
+        Parent = MapsGridScroll
+    })
+    AddCorner(card, 13)
+    local cardStroke = AddStroke(card, Colors.BorderSubtle, 1.3)
+
+    local imgWrap = Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 126),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundColor3 = Color3.fromRGB(30, 18, 22),
+        ClipsDescendants = true,
+        ZIndex = 12,
+        Parent = card
+    })
+    Create("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, mapData.accent or Colors.RedMain),
+            ColorSequenceKeypoint.new(1, Colors.BgDark)
+        }),
+        Rotation = 55,
+        Parent = imgWrap
+    })
+
+    local mapImg = Create("ImageLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        ScaleType = Enum.ScaleType.Crop,
+        ZIndex = 13,
+        Parent = imgWrap
+    })
+
+    local imgFade = Create("Frame", {
+        Size = UDim2.new(1, 0, 0, 34),
+        Position = UDim2.new(0, 0, 1, 0),
+        AnchorPoint = Vector2.new(0, 1),
+        BackgroundColor3 = Colors.CardDark,
+        BorderSizePixel = 0,
+        ZIndex = 14,
+        Parent = imgWrap
+    })
+    Create("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(1, 0)
+        }),
+        Rotation = 90,
+        Parent = imgFade
+    })
+
+    local countBadge = Create("TextLabel", {
+        Size = UDim2.new(0, 62, 0, 20),
+        Position = UDim2.new(1, -6, 0, 6),
+        AnchorPoint = Vector2.new(1, 0),
+        BackgroundColor3 = Colors.RedMain,
+        Text = tostring(#mapData.scripts) .. " سكربتات",
+        TextColor3 = Colors.TextWhite,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        ZIndex = 15,
+        Parent = imgWrap
+    })
+    AddCorner(countBadge, 6)
+
+    LoadWebImageAsync(mapData.imageUrl, mapData.fileName, mapImg)
+
+    Create("TextLabel", {
+        Size = UDim2.new(1, -12, 0, 24),
+        Position = UDim2.new(0.5, 0, 0, 130),
+        AnchorPoint = Vector2.new(0.5, 0),
+        BackgroundTransparency = 1,
+        Text = mapData.name,
+        TextColor3 = Colors.TextWhite,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 12,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 13,
+        Parent = card
+    })
+
+    local enterBadge = Create("Frame", {
+        Size = UDim2.new(1, -16, 0, 28),
+        Position = UDim2.new(0.5, 0, 1, -8),
+        AnchorPoint = Vector2.new(0.5, 1),
+        BackgroundColor3 = Colors.RedBright,
+        ZIndex = 13,
+        Parent = card
+    })
+    AddCorner(enterBadge, 8)
+    Create("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "دخول الماب  ◀",
+        TextColor3 = Colors.TextWhite,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        ZIndex = 14,
+        Parent = enterBadge
+    })
+
+    card.MouseEnter:Connect(function()
+        cardStroke.Color = Colors.RedBright
+        cardStroke.Thickness = 1.8
+    end)
+    card.MouseLeave:Connect(function()
+        cardStroke.Color = Colors.BorderSubtle
+        cardStroke.Thickness = 1.3
+    end)
+
+    card.MouseButton1Click:Connect(function()
+        OpenMapScripts(mapData, mapImg.Image)
+    end)
+
+    table.insert(MapCardsList, { card = card, name = string.lower(mapData.name) })
+end
+
+MapSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    local q = string.lower(MapSearchBox.Text)
+    for _, item in ipairs(MapCardsList) do
+        item.card.Visible = (q == "" or string.find(item.name, q, 1, true) ~= nil)
+    end
+end)
+
+-- ==========================================
+-- 5. محتوى صفحة [ موسيقي ]: مشغل مخفي داخل الواجهة (غير قابل للكشف)
+-- ==========================================
+local MusicCard = Create("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Colors.CardDark, ZIndex = 9, Parent = MusicPage })
+AddCorner(MusicCard, 13)
+AddStroke(MusicCard, Colors.BorderSubtle, 1.2)
+
+Create("TextLabel", {
+    Size = UDim2.new(1, -28, 0, 24),
+    Position = UDim2.new(1, -14, 0, 12),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundTransparency = 1,
+    Text = "مشغل موسيقى رمانة",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBlack,
+    TextSize = 16,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 10,
+    Parent = MusicCard
+})
+
+Create("TextLabel", {
+    Size = UDim2.new(1, -28, 0, 18),
+    Position = UDim2.new(1, -14, 0, 36),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundTransparency = 1,
+    Text = "تشغيل مباشر للموسيقى والتحكم بمستوى الصوت",
+    TextColor3 = Colors.TextGray,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 10,
+    Parent = MusicCard
+})
+
+local MusicStatusBox = Create("Frame", {
+    Size = UDim2.new(1, -28, 0, 44),
+    Position = UDim2.new(0.5, 0, 0, 64),
+    AnchorPoint = Vector2.new(0.5, 0),
+    BackgroundColor3 = Colors.InputDark,
+    ZIndex = 10,
+    Parent = MusicCard
+})
+AddCorner(MusicStatusBox, 10)
+AddStroke(MusicStatusBox, Colors.RedMain, 1.2)
+
+local StatusDot = Create("Frame", {
+    Size = UDim2.new(0, 10, 0, 10),
+    Position = UDim2.new(1, -16, 0.5, 0),
+    AnchorPoint = Vector2.new(1, 0.5),
+    BackgroundColor3 = Colors.RedBright,
+    ZIndex = 11,
+    Parent = MusicStatusBox
+})
+AddCorner(StatusDot, 5)
+
+local VolText = Create("TextLabel", {
+    Size = UDim2.new(1, -44, 1, 0),
+    Position = UDim2.new(1, -34, 0, 0),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundTransparency = 1,
+    Text = "مستوى الصوت: 100%  •  الحالة: متوقف",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 11,
+    Parent = MusicStatusBox
+})
+
+-- وضع ملف الصوت داخل ScreenGui المخفي بدلاً من SoundService لتفادي كشف SoundService.ChildAdded
+local CurrentSound = Instance.new("Sound")
+CurrentSound.Name = RandomStealthName()
+CurrentSound.Looped = true
+CurrentSound.Volume = 1
+CurrentSound.Parent = ScreenGui
+
+local IsMusicActive = false
+
+local function UpdateMusicStatusLabel(customState)
+    local pct = math.floor((CurrentSound.Volume * 100) + 0.5)
+    local stateStr = customState or (IsMusicActive and "يعمل الآن" or "متوقف")
+    VolText.Text = "مستوى الصوت: " .. pct .. "%  •  الحالة: " .. stateStr
+    StatusDot.BackgroundColor3 = IsMusicActive and Colors.GreenSafe or Colors.RedBright
+end
+
+local function PrepareAudioAsset(callback)
+    if CachedAudioAsset then
+        if callback then callback(CachedAudioAsset) end
+        return
+    end
+    if IsDownloadingAudio then return end
+    IsDownloadingAudio = true
+
+    task.spawn(function()
+        local finalAsset = nil
+        if getAssetFunc and writefile then
+            local folder = "RummanaHub_Audio"
+            pcall(function()
+                if isfolder and makefolder and not isfolder(folder) then
+                    makefolder(folder)
+                end
+            end)
+
+            local path = folder .. "/rummana_bg_music.mp3"
+            local hasFile = false
+
+            pcall(function()
+                if isfile and isfile(path) and readfile then
+                    local d = readfile(path)
+                    if d and #d > 200 then hasFile = true end
+                end
+            end)
+
+            if not hasFile then
+                local bytes = DownloadUrlBytes(Config.MusicUrl)
+                if bytes then
+                    pcall(function()
+                        writefile(path, bytes)
+                        hasFile = true
+                    end)
+                end
+            end
+
+            if hasFile then
+                local ok, uri = pcall(function() return getAssetFunc(path) end)
+                if ok and uri and uri ~= "" then
+                    finalAsset = uri
+                end
+            end
+        end
+
+        IsDownloadingAudio = false
+        if finalAsset then
+            CachedAudioAsset = finalAsset
+        end
+        if callback then
+            callback(finalAsset)
+        end
+    end)
+end
+
+PrepareAudioAsset(nil)
+
+local function PlayRummanaMusic()
+    if CachedAudioAsset then
+        CurrentSound.SoundId = CachedAudioAsset
+        CurrentSound:Play()
+        IsMusicActive = true
+        UpdateMusicStatusLabel("يعمل الآن")
+        Notify("الموسيقى", "تم تشغيل الموسيقى بنجاح!")
+        return
+    end
+
+    if not getAssetFunc or not writefile then
+        IsMusicActive = true
+        UpdateMusicStatusLabel("يعمل (وضع الاستوديو)")
+        Notify("الموسيقى", "المشغل يعمل! الصوت المباشر يعمل بالكامل في مشغل دلتا")
+        return
+    end
+
+    UpdateMusicStatusLabel("جاري التحميل...")
+    Notify("الموسيقى", "جاري تحميل وتشغيل الموسيقى...")
+
+    PrepareAudioAsset(function(assetUri)
+        if assetUri then
+            CurrentSound.SoundId = assetUri
+            CurrentSound:Play()
+            IsMusicActive = true
+            UpdateMusicStatusLabel("يعمل الآن")
+            Notify("الموسيقى", "تم تشغيل الموسيقى بنجاح!")
+        else
+            IsMusicActive = false
+            UpdateMusicStatusLabel("تعذر التحميل")
+            Notify("خطأ", "تأكد من اتصال الإنترنت وحاول مرة أخرى")
+        end
+    end)
+end
+
+local PlayAudioBtn = Create("TextButton", {
+    Size = UDim2.new(0.485, -14, 0, 42),
+    Position = UDim2.new(1, -14, 0, 120),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundColor3 = Colors.RedBright,
+    Text = "تشغيل الموسيقى  ▶",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 13,
+    ZIndex = 11,
+    Parent = MusicCard
+})
+AddCorner(PlayAudioBtn, 9)
+
+local StopAudioBtn = Create("TextButton", {
+    Size = UDim2.new(0.485, -14, 0, 42),
+    Position = UDim2.new(0, 14, 0, 120),
+    AnchorPoint = Vector2.new(0, 0),
+    BackgroundColor3 = Colors.RedDark,
+    Text = "إطفاء الموسيقى  ■",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 13,
+    ZIndex = 11,
+    Parent = MusicCard
+})
+AddCorner(StopAudioBtn, 9)
+AddStroke(StopAudioBtn, Colors.RedMain, 1.2)
+
+PlayAudioBtn.MouseButton1Click:Connect(function()
+    PlayRummanaMusic()
+end)
+
+StopAudioBtn.MouseButton1Click:Connect(function()
+    CurrentSound:Stop()
+    IsMusicActive = false
+    UpdateMusicStatusLabel("متوقف")
+    Notify("الموسيقى", "تم إطفاء الموسيقى")
+end)
+
+local VolUp = Create("TextButton", {
+    Size = UDim2.new(0.485, -14, 0, 40),
+    Position = UDim2.new(1, -14, 0, 172),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundColor3 = Colors.InputDark,
+    Text = "رفع الصوت (+)",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    ZIndex = 11,
+    Parent = MusicCard
+})
+AddCorner(VolUp, 9)
+AddStroke(VolUp, Colors.BorderSubtle, 1.2)
+
+local VolDown = Create("TextButton", {
+    Size = UDim2.new(0.485, -14, 0, 40),
+    Position = UDim2.new(0, 14, 0, 172),
+    AnchorPoint = Vector2.new(0, 0),
+    BackgroundColor3 = Colors.InputDark,
+    Text = "خفض الصوت (-)",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    ZIndex = 11,
+    Parent = MusicCard
+})
+AddCorner(VolDown, 9)
+AddStroke(VolDown, Colors.BorderSubtle, 1.2)
+
+VolUp.MouseButton1Click:Connect(function()
+    CurrentSound.Volume = math.clamp(CurrentSound.Volume + 0.2, 0, 3)
+    UpdateMusicStatusLabel()
+end)
+
+VolDown.MouseButton1Click:Connect(function()
+    CurrentSound.Volume = math.clamp(CurrentSound.Volume - 0.2, 0, 3)
+    UpdateMusicStatusLabel()
+end)
+
+-- ==========================================
+-- 6. محتوى صفحة [ اعدادات ]: درع الحماية ضد الطرد + تكبير وتصغير + المزايا
+-- ==========================================
+local SettingsScroll = Create("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ScrollBarThickness = 3, ScrollBarImageColor3 = Colors.RedBright,
+    AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(0, 0, 0, 0), ZIndex = 9, Parent = SettingsPage
+}, { Create("UIListLayout", { Padding = UDim.new(0, 7) }) })
+
+-- خيار درع الحماية ضد الطرد (Anti-Kick & Anti-BAC)
+local ShieldRow = Create("Frame", { Size = UDim2.new(1, -6, 0, 44), BackgroundColor3 = Colors.CardDark, ZIndex = 10, Parent = SettingsScroll })
+AddCorner(ShieldRow, 11)
+local ShieldRowStroke = AddStroke(ShieldRow, Colors.GreenSafe, 1.3)
+local ShieldToggleBtn = Create("TextButton", {
+    Size = UDim2.new(0, 68, 0, 28),
+    Position = UDim2.new(0, 10, 0.5, 0),
+    AnchorPoint = Vector2.new(0, 0.5),
+    BackgroundColor3 = Colors.GreenSafe,
+    Text = "مفعل",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    ZIndex = 11,
+    Parent = ShieldRow
+})
+AddCorner(ShieldToggleBtn, 7)
+Create("TextLabel", {
+    Size = UDim2.new(1, -92, 1, 0),
+    Position = UDim2.new(1, -12, 0, 0),
+    AnchorPoint = Vector2.new(1, 0),
+    BackgroundTransparency = 1,
+    Text = "درع الحماية ضد الطرد (Anti-Kick / BAC)",
+    TextColor3 = Colors.TextWhite,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 11,
+    Parent = ShieldRow
+})
+
+ShieldToggleBtn.MouseButton1Click:Connect(function()
+    ShieldActive = not ShieldActive
+    if ShieldActive then
+        InitAntiCheatShield()
+        ShieldToggleBtn.BackgroundColor3 = Colors.GreenSafe
+        ShieldToggleBtn.Text = "مفعل"
+        ShieldRowStroke.Color = Colors.GreenSafe
+        ShieldBadge.BackgroundColor3 = Color3.fromRGB(16, 34, 24)
+        ShieldDot.BackgroundColor3 = Colors.GreenSafe
+        ShieldHeaderLbl.Text = "الحماية: مفعلة"
+        ShieldHeaderLbl.TextColor3 = Colors.GreenSafe
+        Notify("درع الحماية", "تم تفعيل الحماية ضد الطرد وكشف السكربتات!")
+    else
+        ShieldToggleBtn.BackgroundColor3 = Color3.fromRGB(38, 28, 32)
+        ShieldToggleBtn.Text = "مغلق"
+        ShieldRowStroke.Color = Colors.BorderSubtle
+        ShieldBadge.BackgroundColor3 = Color3.fromRGB(34, 16, 20)
+        ShieldDot.BackgroundColor3 = Colors.RedBright
+        ShieldHeaderLbl.Text = "الحماية: مغلقة"
+        ShieldHeaderLbl.TextColor3 = Colors.RedBright
+        Notify("درع الحماية", "تم إيقاف درع الحماية مؤقتاً")
+    end
+end)
+
+-- خيار 1: تكبير وتصغير شاشة السكربت
+local ScaleRow = Create("Frame", { Size = UDim2.new(1, -6, 0, 44), BackgroundColor3 = Colors.CardDark, ZIndex = 10, Parent = SettingsScroll })
+AddCorner(ScaleRow, 11) AddStroke(ScaleRow, Colors.RedMain, 1.2)
+local ScaleDownBtn = Create("TextButton", { Size = UDim2.new(0, 74, 0, 28), Position = UDim2.new(0, 10, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Colors.InputDark, Text = "تصغير (-)", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 11, ZIndex = 11, Parent = ScaleRow })
+AddCorner(ScaleDownBtn, 7) AddStroke(ScaleDownBtn, Colors.BorderSubtle, 1)
+local ScaleUpBtn = Create("TextButton", { Size = UDim2.new(0, 74, 0, 28), Position = UDim2.new(0, 90, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Colors.RedBright, Text = "تكبير (+)", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 11, ZIndex = 11, Parent = ScaleRow })
+AddCorner(ScaleUpBtn, 7)
+local ScaleLabel = Create("TextLabel", { Size = UDim2.new(1, -180, 1, 0), Position = UDim2.new(1, -12, 0, 0), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1, Text = "حجم شاشة السكربت (" .. math.floor((UIScaleObj.Scale * 100) + 0.5) .. "%)", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 11, Parent = ScaleRow })
+
+ScaleDownBtn.MouseButton1Click:Connect(function()
+    UIScaleObj.Scale = math.clamp(UIScaleObj.Scale - 0.08, 0.45, 1.45)
+    local pct = math.floor((UIScaleObj.Scale * 100) + 0.5)
+    ScaleLabel.Text = "حجم شاشة السكربت (" .. pct .. "%)"
+    Notify("الإعدادات", "تم تصغير شاشة السكربت إلى " .. pct .. "%")
+end)
+
+ScaleUpBtn.MouseButton1Click:Connect(function()
+    UIScaleObj.Scale = math.clamp(UIScaleObj.Scale + 0.08, 0.45, 1.45)
+    local pct = math.floor((UIScaleObj.Scale * 100) + 0.5)
+    ScaleLabel.Text = "حجم شاشة السكربت (" .. pct .. "%)"
+    Notify("الإعدادات", "تم تكبير شاشة السكربت إلى " .. pct .. "%")
+end)
+
+-- خيار 2: تصغير وتكبير حجم خط السكربت
+local FontRow = Create("Frame", { Size = UDim2.new(1, -6, 0, 42), BackgroundColor3 = Colors.CardDark, ZIndex = 10, Parent = SettingsScroll })
+AddCorner(FontRow, 11) AddStroke(FontRow, Colors.BorderSubtle, 1.1)
+local FontDownBtn = Create("TextButton", { Size = UDim2.new(0, 74, 0, 26), Position = UDim2.new(0, 10, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Colors.InputDark, Text = "تصغير (-)", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 11, ZIndex = 11, Parent = FontRow })
+AddCorner(FontDownBtn, 7) AddStroke(FontDownBtn, Colors.BorderSubtle, 1)
+local FontUpBtn = Create("TextButton", { Size = UDim2.new(0, 74, 0, 26), Position = UDim2.new(0, 90, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Colors.InputDark, Text = "تكبير (+)", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 11, ZIndex = 11, Parent = FontRow })
+AddCorner(FontUpBtn, 7) AddStroke(FontUpBtn, Colors.BorderSubtle, 1)
+Create("TextLabel", { Size = UDim2.new(1, -180, 1, 0), Position = UDim2.new(1, -12, 0, 0), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1, Text = "حجم خط السكربت", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 11, Parent = FontRow })
+
+local function FormatFontLabel(offset)
+    if offset == 0 then return "افتراضي"
+    elseif offset > 0 then return "+" .. tostring(offset)
+    else return tostring(offset) end
+end
+
+FontDownBtn.MouseButton1Click:Connect(function()
+    FontOffset = math.clamp(FontOffset - 1, -3, 5)
+    UpdateAllFonts()
+    Notify("حجم خط السكربت", "تم تصغير الخط (" .. FormatFontLabel(FontOffset) .. ")")
+end)
+
+FontUpBtn.MouseButton1Click:Connect(function()
+    FontOffset = math.clamp(FontOffset + 1, -3, 5)
+    UpdateAllFonts()
+    Notify("حجم خط السكربت", "تم تكبير الخط (" .. FormatFontLabel(FontOffset) .. ")")
+end)
+
+-- اتصالات ديناميكية (تُربط فقط عند التفعيل لتجنب ترك أي أثر)
+local State = { Speed = false, InfJump = false, Noclip = false, FullBright = false, AntiAFK = false }
+local origAmbient, origBrightness = Lighting.Ambient, Lighting.Brightness
+local stepConn, jumpConn, afkConn = nil, nil, nil
+
+local function ApplyMods(char)
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = State.Speed and 85 or 16 end
+end
+LocalPlayer.CharacterAdded:Connect(function(c) task.wait(0.2) ApplyMods(c) end)
+
+local function AddSettingToggle(title, key, cb)
+    local row = Create("Frame", { Size = UDim2.new(1, -6, 0, 40), BackgroundColor3 = Colors.CardDark, ZIndex = 10, Parent = SettingsScroll })
+    AddCorner(row, 11) AddStroke(row, Colors.BorderSubtle, 1.1)
+    local btn = Create("TextButton", { Size = UDim2.new(0, 64, 0, 26), Position = UDim2.new(0, 10, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Color3.fromRGB(38, 28, 32), Text = "مغلق", TextColor3 = Colors.TextGray, Font = Enum.Font.GothamBold, TextSize = 11, ZIndex = 11, Parent = row })
+    AddCorner(btn, 7)
+    Create("TextLabel", { Size = UDim2.new(1, -90, 1, 0), Position = UDim2.new(1, -12, 0, 0), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1, Text = title, TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 11, Parent = row })
+    btn.MouseButton1Click:Connect(function()
+        State[key] = not State[key]
+        local on = State[key]
+        btn.BackgroundColor3 = on and Colors.RedBright or Color3.fromRGB(38, 28, 32)
+        btn.TextColor3 = on and Colors.TextWhite or Colors.TextGray
+        btn.Text = on and "مفعل" or "مغلق"
+        cb(on)
+    end)
+end
+
+AddSettingToggle("سرعة خارقة (WalkSpeed 85)", "Speed", function(on) ApplyMods(LocalPlayer.Character) Notify("الإعدادات", on and "تم تفعيل السرعة" or "تم إيقاف السرعة") end)
+
+AddSettingToggle("قفز لانهائي (Infinite Jump)", "InfJump", function(on)
+    if on and not jumpConn then
+        jumpConn = UserInputService.JumpRequest:Connect(function()
+            if State.InfJump and LocalPlayer.Character then
+                local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+            end
+        end)
+    elseif not on and jumpConn then
+        jumpConn:Disconnect()
+        jumpConn = nil
+    end
+    Notify("الإعدادات", on and "تم تفعيل القفز اللانهائي" or "تم إيقاف القفز اللانهائي")
+end)
+
+AddSettingToggle("اختراق الجدران (Noclip)", "Noclip", function(on)
+    if on and not stepConn then
+        stepConn = RunService.Stepped:Connect(function()
+            if State.Noclip and LocalPlayer.Character then
+                for _, p in ipairs(LocalPlayer.Character:GetDescendants()) do
+                    if p:IsA("BasePart") then p.CanCollide = false end
+                end
+            end
+        end)
+    elseif not on and stepConn then
+        stepConn:Disconnect()
+        stepConn = nil
+    end
+    Notify("الإعدادات", on and "تم تفعيل اختراق الجدران" or "تم إيقاف الاختراق")
+end)
+
+AddSettingToggle("إضاءة كاملة للماب (FullBright)", "FullBright", function(on)
+    Lighting.Brightness = on and 2 or origBrightness
+    Lighting.Ambient = on and Color3.fromRGB(255, 255, 255) or origAmbient
+    Notify("الإعدادات", on and "تم تفعيل الإضاءة الكاملة" or "تم إرجاع الإضاءة")
+end)
+
+AddSettingToggle("منع الطرد عند الخمول (Anti-AFK)", "AntiAFK", function(on)
+    if on and not afkConn then
+        afkConn = LocalPlayer.Idled:Connect(function()
+            if State.AntiAFK then
+                pcall(function() VirtualUser:CaptureController() VirtualUser:ClickButton2(Vector2.new()) end)
+            end
+        end)
+    elseif not on and afkConn then
+        afkConn:Disconnect()
+        afkConn = nil
+    end
+    Notify("الإعدادات", on and "تم تفعيل Anti-AFK" or "تم إيقاف Anti-AFK")
+end)
+
+local CenterBtn = Create("TextButton", { Size = UDim2.new(1, -6, 0, 38), BackgroundColor3 = Colors.CardDark, Text = "إعادة الواجهة لمنتصف الشاشة", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 12, ZIndex = 10, Parent = SettingsScroll })
+AddCorner(CenterBtn, 10) AddStroke(CenterBtn, Colors.BorderSubtle, 1.1)
+CenterBtn.MouseButton1Click:Connect(function() RootContainer.Position = DefaultPos Notify("الإعدادات", "تم توسيط الواجهة") end)
+
+local DestroyBtn = Create("TextButton", { Size = UDim2.new(1, -6, 0, 38), BackgroundColor3 = Colors.RedDark, Text = "إغلاق وحذف السكربت نهائياً", TextColor3 = Colors.TextWhite, Font = Enum.Font.GothamBold, TextSize = 13, ZIndex = 10, Parent = SettingsScroll })
+AddCorner(DestroyBtn, 10) AddStroke(DestroyBtn, Colors.RedBright, 1.4)
+
+-- ==========================================
+-- 7. خاصية تحريك واجهة السكربت باللمس أو الماوس بسلاسة
+-- ==========================================
+local dragging = false
+local dragInput = nil
+local dragStart = nil
+local startPos = nil
+
+local function EnableDragOn(guiObj)
+    guiObj.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = RootContainer.Position
+        end
+    end)
+
+    guiObj.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+end
+
+EnableDragOn(MainInnerBody)
+EnableDragOn(CrestInnerFill)
+
+local dragMoveConn = UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        RootContainer.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+local dragEndConn = UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+DestroyBtn.MouseButton1Click:Connect(function()
+    if stepConn then stepConn:Disconnect() end
+    if jumpConn then jumpConn:Disconnect() end
+    if afkConn then afkConn:Disconnect() end
+    if dragMoveConn then dragMoveConn:Disconnect() end
+    if dragEndConn then dragEndConn:Disconnect() end
+    CurrentSound:Destroy()
+    ScreenGui:Destroy()
+end)
+
+Notify(Config.Title .. " " .. Config.Version, "تم تفعيل درع الحماية ضد الطرد بنجاح!")
