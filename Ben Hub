@@ -1,4 +1,4 @@
-local URL = "https://orrxl4-protector.com/api/raw?id=35rdl8mc"
+local URL = "https://orrxl4-protector.com/api/raw?id=992iscrs"
 
 local success, result = pcall(function()
     local code = game:HttpGet(URL)
